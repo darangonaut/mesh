@@ -197,20 +197,25 @@ function mesh(){
       this.draw(this._ctx, cv.width, cv.height);
     },
     draw(ctx, w, h){
+      const m = Math.max(w,h);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
+      ctx.filter = 'none';
+      // pozadie = prvá farba
       ctx.fillStyle = this.points[0]?.color || '#000';
       ctx.fillRect(0,0,w,h);
+      // mäkké farebné škvrny: rozmazané plné kruhy = plynulý mesh prechod
+      const radius = m * (this.spread/100) * 0.42;
+      const blur   = m * (this.spread/100) * 0.38;
       ctx.globalCompositeOperation = this.blend;
-      const R = Math.max(w,h) * (this.spread/100);
+      ctx.filter = `blur(${blur}px)`;
       for(const p of this.points){
-        const g = ctx.createRadialGradient(p.x*w, p.y*h, 0, p.x*w, p.y*h, R);
-        g.addColorStop(0,    this.hexA(p.color, 1));
-        g.addColorStop(0.55, this.hexA(p.color, 0.55));
-        g.addColorStop(1,    this.hexA(p.color, 0));
-        ctx.fillStyle = g;
-        ctx.fillRect(0,0,w,h);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x*w, p.y*h, radius, 0, Math.PI*2);
+        ctx.fill();
       }
+      ctx.filter = 'none';
       ctx.globalCompositeOperation = 'source-over';
       if(this.grain>0){
         ctx.globalAlpha = (this.grain/100) * 0.45;
