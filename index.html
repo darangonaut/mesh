@@ -192,9 +192,18 @@ function mesh(){
     onPreset(){ /* iba prepočet labelu */ },
 
     // ---- vykreslenie ----
+    // Renderujeme do offscreen canvasu (tam blur funguje aj v Brave) a hotovú
+    // bitmapu len blitneme na obrazovku — ctx.filter=blur priamo na GPU-skladanom
+    // on-screen canvase na niektorých GPU ticho zlyhá (vykreslí sa len pozadie).
     render(){
-      const cv = this.$refs.cv;
-      this.draw(this._ctx, cv.width, cv.height);
+      const cv = this.$refs.cv, w = cv.width, h = cv.height;
+      if(!this._buf) this._buf = document.createElement('canvas');
+      this._buf.width = w; this._buf.height = h;
+      this.draw(this._buf.getContext('2d'), w, h);
+      this._ctx.globalCompositeOperation = 'source-over';
+      this._ctx.globalAlpha = 1; this._ctx.filter = 'none';
+      this._ctx.clearRect(0,0,w,h);
+      this._ctx.drawImage(this._buf, 0, 0);
     },
     draw(ctx, w, h){
       const m = Math.max(w,h);
