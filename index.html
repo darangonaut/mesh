@@ -205,8 +205,9 @@ function mesh(){
       const R = Math.max(w,h) * (this.spread/100);
       for(const p of this.points){
         const g = ctx.createRadialGradient(p.x*w, p.y*h, 0, p.x*w, p.y*h, R);
-        g.addColorStop(0, p.color);
-        g.addColorStop(1, this.hexA(p.color, 0));
+        g.addColorStop(0,    this.hexA(p.color, 1));
+        g.addColorStop(0.55, this.hexA(p.color, 0.55));
+        g.addColorStop(1,    this.hexA(p.color, 0));
         ctx.fillStyle = g;
         ctx.fillRect(0,0,w,h);
       }
@@ -284,17 +285,22 @@ function mesh(){
       return this.hsl2hex(h,s,l);
     },
     randomize(sync=true){
+      this.blend = 'source-over';                    // mesh look, nech to nezostane na lighten
       const n = this.points.length>=2 ? this.points.length : 4;
-      const baseH = Math.random()*360;
-      const schemes = [[0,30,60,90],[0,150,180,330],[0,120,240,60],[0,40,80,200]];
-      const sc = schemes[Math.floor(Math.random()*schemes.length)];
       if(this.points.length<2){
-        this.points = Array.from({length:n},(_,i)=>({ x:Math.random(), y:Math.random(), color:'#000', locked:false }));
+        this.points = Array.from({length:n},()=>({ x:0, y:0, color:'#000', locked:false }));
       }
+      const baseH = Math.random()*360;
+      const span  = 60 + Math.random()*240;          // arc 60–300° → garantovaná odlišnosť odtieňov
+      const dir   = Math.random()<0.5 ? 1 : -1;
+      const cnt   = this.points.length;
       this.points.forEach((p,i)=>{
         if(p.locked) return;
-        const h=(baseH + (sc[i%sc.length]||Math.random()*360))%360;
-        p.color = this.hsl2hex(h, 55+Math.random()*30, 42+Math.random()*22);
+        const t = cnt>1 ? i/(cnt-1) : 0;
+        const h = (baseH + dir*span*t + (Math.random()*20-10) + 360) % 360;
+        const s = 70 + Math.random()*22;             // sýte
+        const l = Math.max(28, Math.min(74, 40 + t*26 + (Math.random()*8-4))); // rampovaný jas → kontrast
+        p.color = this.hsl2hex(h, Math.min(s,95), l);
         p.x = Math.random(); p.y = Math.random();
       });
       this.render(); if(sync) this.syncUrl();
