@@ -100,16 +100,6 @@
         <div class="flex justify-between text-sm mb-1"><span>Rozptyl</span><span class="text-white/40" x-text="spread + '%'"></span></div>
         <input type="range" min="20" max="120" x-model.number="spread" @input="render()" @change="syncUrl()" class="w-full">
       </label>
-
-      <label class="block">
-        <div class="text-sm mb-1">Miešanie</div>
-        <select x-model="blend" @change="render(); syncUrl()" class="w-full bg-white/5 rounded-lg px-2 py-1.5 text-sm border border-white/10">
-          <option value="source-over">Normal (mesh)</option>
-          <option value="lighten">Lighten</option>
-          <option value="screen">Screen</option>
-          <option value="overlay">Overlay</option>
-        </select>
-      </label>
     </section>
 
     <!-- EXPORT -->
@@ -192,40 +182,44 @@ function mesh(){
     onPreset(){ /* iba prepočet labelu */ },
 
     // ---- vykreslenie ----
-    // Renderujeme do offscreen canvasu (tam blur funguje aj v Brave) a hotovú
-    // bitmapu len blitneme na obrazovku — ctx.filter=blur priamo na GPU-skladanom
-    // on-screen canvase na niektorých GPU ticho zlyhá (vykreslí sa len pozadie).
     render(){
-      const cv = this.$refs.cv, w = cv.width, h = cv.height;
-      if(!this._buf) this._buf = document.createElement('canvas');
-      this._buf.width = w; this._buf.height = h;
-      this.draw(this._buf.getContext('2d'), w, h);
-      this._ctx.globalCompositeOperation = 'source-over';
-      this._ctx.globalAlpha = 1; this._ctx.filter = 'none';
-      this._ctx.clearRect(0,0,w,h);
-      this._ctx.drawImage(this._buf, 0, 0);
+      const cv = this.$refs.cv;
+      this.draw(this._ctx, cv.width, cv.height);
     },
     draw(ctx, w, h){
-      const m = Math.max(w,h);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       ctx.filter = 'none';
-      // pozadie = prvá farba
-      ctx.fillStyle = this.points[0]?.color || '#000';
-      ctx.fillRect(0,0,w,h);
-      // mäkké farebné škvrny: rozmazané plné kruhy = plynulý mesh prechod
-      const radius = m * (this.spread/100) * 0.42;
-      const blur   = m * (this.spread/100) * 0.38;
-      ctx.globalCompositeOperation = this.blend;
-      ctx.filter = `blur(${blur}px)`;
-      for(const p of this.points){
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x*w, p.y*h, radius, 0, Math.PI*2);
-        ctx.fill();
+      // Mesh počítame per-pixel cez inverse-distance weighting v malej ImageData
+      // a zväčšíme cez drawImage. Žiadny ctx.filter => GPU to skladá spoľahlivo.
+      const long = Math.max(w,h);
+      const scale = Math.min(1, 220/long);
+      const sw = Math.max(2, Math.round(w*scale));
+      const sh = Math.max(2, Math.round(h*scale));
+      if(!this._field) this._field = document.createElement('canvas');
+      this._field.width = sw; this._field.height = sh;
+      const fctx = this._field.getContext('2d');
+      const img = fctx.createImageData(sw, sh);
+      const pts = this.points.map(p => ({ x:p.x*sw, y:p.y*sh, c:this.hex2rgb(p.color) }));
+      // spread riadi ostrosť zón: väčší spread = mäkšie prelínanie (nižší exponent)
+      const power = Math.max(1.2, 4.2 - (this.spread/100)*2.6);
+      const d = img.data;
+      for(let y=0; y<sh; y++){
+        for(let x=0; x<sw; x++){
+          let ws=0, r=0, g=0, b=0;
+          for(let k=0;k<pts.length;k++){
+            const p=pts[k], dx=x-p.x, dy=y-p.y;
+            const dist=Math.sqrt(dx*dx+dy*dy)+0.0001;
+            const wgt=1/Math.pow(dist, power);
+            ws+=wgt; r+=wgt*p.c[0]; g+=wgt*p.c[1]; b+=wgt*p.c[2];
+          }
+          const i=(y*sw+x)*4;
+          d[i]=r/ws; d[i+1]=g/ws; d[i+2]=b/ws; d[i+3]=255;
+        }
       }
-      ctx.filter = 'none';
-      ctx.globalCompositeOperation = 'source-over';
+      fctx.putImageData(img, 0, 0);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this._field, 0, 0, sw, sh, 0, 0, w, h);
       if(this.grain>0){
         ctx.globalAlpha = (this.grain/100) * 0.45;
         ctx.globalCompositeOperation = 'overlay';
@@ -334,9 +328,12 @@ function mesh(){
       return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
     },
     hexA(hex,a){
-      const m=hex.replace('#',''); const n=m.length===3?m.split('').map(c=>c+c).join(''):m;
-      const r=parseInt(n.slice(0,2),16),g=parseInt(n.slice(2,4),16),b=parseInt(n.slice(4,6),16);
+      const [r,g,b]=this.hex2rgb(hex);
       return `rgba(${r},${g},${b},${a})`;
+    },
+    hex2rgb(hex){
+      const m=(hex||'#000').replace('#',''); const n=m.length===3?m.split('').map(c=>c+c).join(''):m;
+      return [parseInt(n.slice(0,2),16)||0, parseInt(n.slice(2,4),16)||0, parseInt(n.slice(4,6),16)||0];
     },
 
     // ---- export ----
