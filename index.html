@@ -159,8 +159,10 @@ function mesh(){
       this._ctx = cv.getContext('2d');
       this._noise = this.makeNoise(180);
       if(!this.loadFromHash()) this.randomize(false);
-      this.fit();
-      window.addEventListener('resize', () => this.fit());
+      // ResizeObserver zavolá fit() keď canvas dostane reálny rozmer (po rozbalení
+      // x-cloak layoutu) aj pri každej zmene veľkosti okna. Bez toho fit() zbehne
+      // pod display:none s rozmerom 0 → backing canvasu ostane 1×1.
+      new ResizeObserver(() => this.fit()).observe(cv);
       window.addEventListener('keydown', e => {
         if(e.code==='Space' && e.target===document.body){ e.preventDefault(); this.randomize(); }
       });
@@ -169,6 +171,7 @@ function mesh(){
     // ---- rozmery / canvas ----
     fit(){
       const cv = this.$refs.cv, r = cv.getBoundingClientRect();
+      if(r.width < 2 || r.height < 2) return;            // ešte nie je layout
       this._dpr = Math.min(window.devicePixelRatio||1, 2);
       cv.width  = Math.max(1, Math.round(r.width  * this._dpr));
       cv.height = Math.max(1, Math.round(r.height * this._dpr));
