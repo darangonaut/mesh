@@ -130,7 +130,6 @@
 function mesh(){
   return {
     points: [],
-    blend: 'source-over',
     grain: 30,
     spread: 60,
     preset: 'Desktop 2560×1440',
@@ -301,7 +300,6 @@ function mesh(){
       return this.hsl2hex(h,s,l);
     },
     randomize(sync=true){
-      this.blend = 'source-over';                    // mesh look, nech to nezostane na lighten
       const n = this.points.length>=2 ? this.points.length : 4;
       if(this.points.length<2){
         this.points = Array.from({length:n},()=>({ x:0, y:0, color:'#000', locked:false }));
@@ -361,7 +359,7 @@ function mesh(){
     state(){
       return {
         p:this.points.map(p=>({x:+p.x.toFixed(4),y:+p.y.toFixed(4),c:p.color,l:p.locked?1:0})),
-        b:this.blend, g:this.grain, s:this.spread
+        g:this.grain, s:this.spread
       };
     },
     syncUrl(){
@@ -375,7 +373,8 @@ function mesh(){
         const hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000';
         this.points = (Array.isArray(s.p) ? s.p : []).slice(0,8)
           .map(p=>({x:num(p.x),y:num(p.y),color:hex(p.c),locked:!!p.l}));
-        this.blend=s.b||'lighten'; this.grain=s.g??30; this.spread=s.s??60;
+        // staré odkazy môžu obsahovať aj nepoužívané „b“ (blend) – ignoruje sa
+        this.grain=s.g??30; this.spread=s.s??60;
         return this.points.length>=2;
       }catch(e){ return false; }
     },
