@@ -374,7 +374,9 @@ function mesh(){
         this.points = (Array.isArray(s.p) ? s.p : []).slice(0,8)
           .map(p=>({x:num(p.x),y:num(p.y),color:hex(p.c),locked:!!p.l}));
         // staré odkazy môžu obsahovať aj nepoužívané „b“ (blend) – ignoruje sa
-        this.grain=s.g??30; this.spread=s.s??60;
+        // rovnaké hranice ako slidery; nečíselná hodnota z cudzieho linku by dala NaN → čierne plátno
+        const range = (v,min,max,d) => Number.isFinite(+v) && v!==null && v!=='' ? Math.min(max, Math.max(min, +v)) : d;
+        this.grain=range(s.g,0,100,30); this.spread=range(s.s,20,120,60);
         return this.points.length>=2;
       }catch(e){ return false; }
     },
